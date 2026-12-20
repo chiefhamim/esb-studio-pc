@@ -4,7 +4,7 @@
 // now, with the one action pinned at the foot. The rules live in electron/auto-post.cjs.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { AutoPostKind, AutoPostPagePhoto, AutoPostSent, AutoPostStatus } from '../esb'
-import { Calendar, IconButton, Panel, Select, Switch, Tabs, Toggle, type CalendarRange } from '../ui/controls'
+import { Calendar, Dialog, IconButton, Panel, Select, Switch, Tabs, Toggle, type CalendarRange } from '../ui/controls'
 import { Icon } from '../ui/Icon'
 import { ColumnHandle, ColumnRail, railClass } from '../ui/SideColumn'
 import { useSideColumn } from '../ui/sideColumnState'
@@ -61,6 +61,7 @@ function Desk({ status, signedIn, onSignIn, onConnectFb }: DeskProps & { status:
   const [allSent, setAllSent] = useState(false)
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null)
   const [posting, setPosting] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [skipping, setSkipping] = useState(false)
 
   const queue = useMemo(() => gridQueue(status, sent, status.now), [status, sent])
@@ -146,6 +147,7 @@ function Desk({ status, signedIn, onSignIn, onConnectFb }: DeskProps & { status:
   useEffect(() => { if (page) void loadPhotos() }, [page, loadPhotos])
 
   const post = async () => {
+    setAsking(false)
     setPosting(true)
     setNote(null)
     try {
@@ -154,7 +156,7 @@ function Desk({ status, signedIn, onSignIn, onConnectFb }: DeskProps & { status:
         setPicked({ kind: sel.kind, day: sel.day, id: useAutoPost.getState().sent.find((e) => e.kind === sel.kind && e.day === sel.day)?.id })
         setNote({ good: true, text: `The ${NAME[sel.kind]} card for ${dayText(sel.day)} is on the Page.` })
         rereadPhotos()
-      } else if (!('cancelled' in r && r.cancelled)) setNote({ good: false, text: r.error ?? 'The card was not posted.' })
+      } else setNote({ good: false, text: r.error ?? 'The card was not posted.' })
     } finally { setPosting(false) }
   }
   const save = async () => {
@@ -342,7 +344,7 @@ function Desk({ status, signedIn, onSignIn, onConnectFb }: DeskProps & { status:
         <footer className="es-foot">
           {(note || warning || (trouble && card)) && <div className={'callout ' + (note?.good ? 'good' : 'warn')} role={note?.good ? 'status' : 'alert'}><Icon name={note?.good ? 'check' : 'alert'} size={15} /><span>{note?.text ?? warning ?? trouble?.text}</span></div>}
           {entry ? (entry.postId && <button type="button" className="btn primary es-publish" onClick={() => openOut(`https://www.facebook.com/${entry.postId}`)}><Icon name="externalLink" size={15} /><span>Open on Facebook</span></button>)
-            : <button type="button" className="btn primary es-publish" disabled={!canPost} data-tip={postTip} data-tip-pos="top" onClick={() => void post()}><Icon name="send" size={15} /><span>{posting ? 'Posting' : 'Post now'}</span></button>}
+            : <button type="button" className="btn primary es-publish" disabled={!canPost} data-tip={postTip} data-tip-pos="top" onClick={() => setAsking(true)}><Icon name="send" size={15} /><span>{posting ? 'Posting' : 'Post now'}</span></button>}
           {isNext && !c.unsureDay && (skipping ? (
             <div className="ac-two">
               <button type="button" className="btn danger" onClick={() => { setSkipping(false); setPicked(null); void skipAutoPostDay(sel.day) }}>Skip {dayText(sel.day)}</button>
@@ -352,6 +354,23 @@ function Desk({ status, signedIn, onSignIn, onConnectFb }: DeskProps & { status:
           {kind === 'grid' && !entry && !isNext && !c.unsureDay && <button type="button" className="btn ac-wide" data-tip="The queue goes on from this day; earlier days that are not posted are left out" data-tip-pos="top" onClick={() => void startAutoPostFrom(sel.day)}>Start the queue from this day</button>}
         </footer>
       </aside>
+
+      {asking && card && canPost && (
+        <Dialog title={`Post to ${page}?`} width={460} onClose={() => setAsking(false)} footer={<>
+          <div className="spacer" />
+          <button type="button" className="btn" autoFocus onClick={() => setAsking(false)}>Cancel</button>
+          <button type="button" className="btn primary" onClick={() => void post()}><Icon name="send" size={15} /><span>Post now</span></button>
+        </>}>
+          <div className="ac-ask">
+            <img src={card.url} alt="" />
+            <div>
+              <strong>{NAME[sel.kind]}</strong>
+              <span>{dayText(sel.day)}</span>
+              <p>Goes to the Facebook Page right away as a picture, with no caption. Everyone who follows the Page can see it.</p>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

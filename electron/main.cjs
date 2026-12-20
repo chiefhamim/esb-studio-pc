@@ -314,23 +314,12 @@ const autoPost = () => {
 }
 let autoPostPagePhotos = null
 const autoPostImages = () => path.join(app.getPath('userData'), 'auto-post-cards')
-const CARD_NAME = { grid: 'Grid Comparison', fuel: 'Fuel prices' }
-/** "Post now" is answered in a native window: the page can ask for it, but cannot press it. */
-async function approveCard({ kind, day, page }) {
-  const { dayLabel } = require('./site-card.cjs')
-  const r = await dialog.showMessageBox(win, {
-    type: 'question', title: 'Post to Facebook', buttons: ['Cancel', 'Post now'], defaultId: 0, cancelId: 0, noLink: true,
-    message: `Post the ${CARD_NAME[kind]} card for ${dayLabel(day)} to ${page}?`,
-    detail: 'It goes out as a picture with no caption, right away, and everyone who follows the Page can see it.',
-  })
-  return r.response === 1
-}
 ipcMain.handle('esb:autopost-status', () => autoPost().status())
 ipcMain.handle('esb:autopost-due', () => autoPost().due())
 ipcMain.handle('esb:autopost-run', (_e, cookies) => autoPost().run(cookies))
 ipcMain.handle('esb:autopost-preview', (_e, kind, cookies, day) => autoPost().preview(kind, cookies, day))
 ipcMain.handle('esb:autopost-days', (_e, kind, cookies) => { autoPost(); return siteCardInstance.days({ kind, cookies }) })
-ipcMain.handle('esb:autopost-now', (_e, kind, day) => autoPost().postNow(kind, day, approveCard))
+ipcMain.handle('esb:autopost-now', (_e, kind, day) => autoPost().postNow(kind, day))
 ipcMain.handle('esb:autopost-timing', (_e, t) => autoPost().setTiming(t))
 ipcMain.handle('esb:autopost-start-from', (_e, day) => autoPost().startFrom(day))
 ipcMain.handle('esb:autopost-history', () => autoPost().history())

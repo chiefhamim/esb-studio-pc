@@ -254,8 +254,8 @@ function createAutoPost({ file, capture, post, page, keepImage = () => {}, now =
     } finally { busy = null }
   }
 
-  /** Post the card on screen now, outside the timer. `approve` asks the editor in a window the page cannot answer. */
-  async function postNow(kind, day, approve) {
+  /** Post the card on screen now, outside the timer. The Cards view has asked the editor; only a card just shown can go. */
+  async function postNow(kind, day) {
     const no = (error) => ({ ok: false, error, status: status() })
     if (!KINDS.includes(kind) || !isIso(day)) return no('Unknown card.')
     if (busy) return no('Another card is being made right now. Try again in a minute.')
@@ -267,9 +267,6 @@ function createAutoPost({ file, capture, post, page, keepImage = () => {}, now =
     if (postedDay(kind, day) && (kind === 'grid' || day < dhakaDay(now()) || shot.key === state.fuel.lastKey)) return no('This card is already posted.')
     busy = kind
     try {
-      if (!(await approve({ kind, day, page: page().name }))) return { ok: false, cancelled: true, status: status() }
-      // the question can stay open for hours; a card from before midnight is not today's any more
-      if (now() - shown.at > SHOWN_MS) { busy = null; return no('That took a while. Make the card again, then post it.') }
       const res = await send(kind, shot)
       if (res.ok) shown = null
       busy = null

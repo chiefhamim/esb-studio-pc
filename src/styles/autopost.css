@@ -80,3 +80,11 @@
 .home-shell .home-autopost i { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
 .home-shell .home-autopost.act { color: var(--amber); }
 .home-shell .home-autopost.act i { background: var(--amber); }
+
+/* "Post now" asks once more, with the picture that is about to go */
+.ac-ask { padding-top: 12px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: center; }
+.ac-ask img { display: block; width: 112px; height: auto; border-radius: var(--r-2); box-shadow: 0 0 0 1px var(--card-line); }
+.ac-ask strong, .ac-ask span { display: block; }
+.ac-ask strong { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text); }
+.ac-ask span { font-size: 13px; line-height: 20px; color: var(--text-2); }
+.ac-ask p { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--text-2); }

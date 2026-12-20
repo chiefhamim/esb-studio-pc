@@ -59,8 +59,8 @@ export interface EsbBridge {
   autoPostPreview?: (kind: AutoPostKind, cookies: SiteCookies, day?: string) => Promise<{ ok: true; name: string; day: string; bytes: Uint8Array; warning: string | null } | { ok: false; busy?: boolean; signedOut?: boolean; detail: string }>
   /** The days a card can be made for, oldest first, as the site's own calendar offers them. */
   autoPostDays?: (kind: AutoPostKind, cookies: SiteCookies) => Promise<{ ok: true; days: string[] } | { ok: false; signedOut?: boolean; detail: string }>
-  /** Posts the card last previewed for that day, after the editor says yes in a native window. */
-  autoPostNow?: (kind: AutoPostKind, day: string) => Promise<{ ok: boolean; cancelled?: boolean; error?: string; status: AutoPostStatus }>
+  /** Posts the card last previewed for that day, after the editor said yes in the Cards view. */
+  autoPostNow?: (kind: AutoPostKind, day: string) => Promise<{ ok: boolean; error?: string; status: AutoPostStatus }>
   autoPostTiming?: (t: { gridEveryH?: number; fuelEveryH?: number; hours?: AutoPostHours }) => Promise<AutoPostStatus>
   autoPostStartFrom?: (day: string) => Promise<AutoPostStatus>
   autoPostHistory?: () => Promise<AutoPostSent[]>

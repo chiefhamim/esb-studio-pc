@@ -120,9 +120,9 @@ const run = async () => { for (let i = 0; i < 200 && (await w.evaluate(async () 
 const record = path.join(profile, 'auto-post.json')
 const shot = async (name) => { await w.mouse.move(700, 5); await w.waitForTimeout(350); await w.screenshot({ path: path.join(OUT, `${PART}-${name}.png`) }) }
 const size = (width, height) => app.evaluate(({ BrowserWindow }, s) => { const b = BrowserWindow.getAllWindows()[0]; b.unmaximize(); b.setContentSize(...s) }, [width, height])
-// the native "Post now" question: answered here, and what it said is kept
-const answer = (n) => app.evaluate(({ dialog }, r) => { globalThis.__asked ??= []; dialog.showMessageBox = async (_w, o) => { globalThis.__asked.push(o); return { response: r } } }, n)
-const asked = () => app.evaluate(() => globalThis.__asked ?? [])
+// the app's own "Post now" question; a Windows message box must never open
+const nativeBoxes = () => app.evaluate(() => globalThis.__boxes)
+const askDialog = '.dialog:has(.ac-ask)'
 const tgl = (k) => `.ac-auto[data-kind=${k}] .tgl`
 const ready = (day) => w.waitForFunction((d) => document.querySelector('.ac-title h2')?.textContent === d && !document.querySelector('.ac-empty') && document.querySelector('.ac-view img.ac-card')?.naturalWidth > 0, day, { timeout: 40000 })
 try {
@@ -131,7 +131,7 @@ try {
 
   const openCards = async () => { await w.click('.home-shell [aria-label="Editorial"], .home-shell button:has-text("Editorial")'); await w.waitForSelector('.ed-desk-seg'); await w.click('.ed-desk-seg button:has-text("Cards")'); await w.waitForSelector('.ac-side') }
   await size(1440, 860)
-  await answer(0)
+  await app.evaluate(({ dialog }) => { globalThis.__boxes = 0; dialog.showMessageBox = async () => { globalThis.__boxes++; return { response: 0 } } })
   await openCards()
   const jump = (h) => { clock += h * 3600e3; return app.evaluate((_e, ms) => { const real = (globalThis.__now ??= Date.now); globalThis.__off = (globalThis.__off ?? 0) + ms; Date.now = () => real() + globalThis.__off }, h * 3600e3) }
   const status = () => w.evaluate(() => window.esb.autoPostStatus())
@@ -274,9 +274,17 @@ try {
   if (PART === 'now') {
     await ready('9 Dec 2026')
     await w.click(post)
-    await w.waitForFunction(() => { const b = document.querySelector('.es-foot .es-publish'); return b && !b.disabled })
-    const q = (await asked()).at(-1)
-    check('Post now asks first, in a native window, and Cancel posts nothing', fb.posts.length === 0 && q?.message === 'Post the Grid Comparison card for 9 Dec 2026 to Test Page?' && q.defaultId === 0, q?.message)
+    await w.waitForSelector(askDialog); await w.waitForTimeout(350)
+    const q = await w.evaluate(() => { const d = document.querySelector('.dialog:has(.ac-ask)'), i = d.querySelector('.ac-ask img'); return { title: d.querySelector('h2').textContent, about: [...d.querySelectorAll('.ac-ask strong, .ac-ask span')].map((e) => e.textContent).join(' '), picture: i.src === document.querySelector('.ac-view img.ac-card').src && i.naturalWidth === 2160, focus: document.activeElement.textContent, fits: d.querySelector('.dialog-body').scrollHeight <= d.querySelector('.dialog-body').clientHeight } })
+    check("Post now asks in the app's own dialog, with the picture, and Cancel is in focus", q.title === 'Post to Test Page?' && q.about === 'Grid Comparison 9 Dec 2026' && q.picture && q.focus === 'Cancel' && q.fits, JSON.stringify(q))
+    await shot('ask')
+    const theme = await w.evaluate(() => document.documentElement.dataset.theme)
+    await w.evaluate((t) => { document.documentElement.dataset.theme = t === 'dark' ? 'light' : 'dark' }, theme); await shot('ask-other-theme')
+    await w.evaluate((t) => { document.documentElement.dataset.theme = t }, theme)
+    await w.keyboard.press('Escape'); await w.waitForSelector(askDialog, { state: 'detached' })
+    await w.click(post); await w.click(`${askDialog} footer button:has-text("Cancel")`); await w.waitForSelector(askDialog, { state: 'detached' })
+    await w.waitForTimeout(500)
+    check('Esc and Cancel post nothing, and no Windows box opens', fb.posts.length === 0 && (await nativeBoxes()) === 0)
 
     site.chip = 'EMRD · November rate · awaiting December notice'
     await w.evaluate(() => window.esb.autoPostSet('fuel', true))
@@ -287,9 +295,8 @@ try {
     check("then today's fuel card goes out", fb.posts.length === 1 && fb.posts.at(-1).file === `ESB_Fuel_Prices_${today()}.png`, fb.posts.at(-1)?.file)
 
     // Post now for real: one card, the one on screen
-    await answer(1)
     await w.click('.ac-row:has-text("13 Dec 2026")'); await ready('13 Dec 2026')
-    await w.click(post)
+    await w.click(post); await w.click(`${askDialog} footer button:has-text("Post now")`)
     await w.waitForSelector('.es-foot .callout.good')
     check('Post now sends the card on screen', fb.posts.length === 2 && fb.posts.at(-1).file === 'ESB_YoY_Card_2026-12-13.png' && !fb.posts.at(-1).fields.includes('message'), fb.posts.at(-1).file)
     s = await status()

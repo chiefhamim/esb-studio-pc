@@ -219,7 +219,6 @@ describe('auto-post: fuel prices', () => {
 })
 
 describe('auto-post: the editor decides when', () => {
-  const yes = async () => true
   it('follows the interval that was chosen, and remembers it', async () => {
     const { w, ap, make } = desk()
     ap.setTiming({ gridEveryH: 6 })
@@ -258,19 +257,18 @@ describe('auto-post: the editor decides when', () => {
       for (let m = 0; m < 48 * 60; m += 7) expect(intoHoursUi(NOON + m * 60_000, hours)).toBe(intoHours(NOON + m * 60_000, hours))
   })
 
-  it('posts now exactly the card that was shown, after a yes', async () => {
+  it('posts now exactly the card that was shown', async () => {
     const kept: string[] = []
     const { w, ap } = desk({ keepImage: (id: string) => kept.push(id) })
-    expect(await ap.postNow('grid', '2026-12-09', yes)).toMatchObject({ ok: false }) // never seen
+    expect(await ap.postNow('grid', '2026-12-09')).toMatchObject({ ok: false }) // never seen
     await ap.preview('grid', cookies)
-    expect(await ap.postNow('grid', '2026-12-10', yes)).toMatchObject({ ok: false }) // another day
-    expect(await ap.postNow('grid', '2026-12-09', async () => false)).toMatchObject({ ok: false, cancelled: true })
+    expect(await ap.postNow('grid', '2026-12-10')).toMatchObject({ ok: false }) // another day
     expect(w.sent).toEqual([])
-    expect(await ap.postNow('grid', '2026-12-09', yes)).toMatchObject({ ok: true, status: { grid: { next: '2026-12-10', on: false } } })
+    expect(await ap.postNow('grid', '2026-12-09')).toMatchObject({ ok: true, status: { grid: { next: '2026-12-10', on: false } } })
     expect(w.sent).toEqual(['grid-2026-12-09.png'])
     expect(kept).toEqual([ap.history()[0].id])
     await ap.preview('grid', cookies, '2026-12-09')
-    expect(await ap.postNow('grid', '2026-12-09', yes)).toMatchObject({ ok: false, error: 'This card is already posted.' })
+    expect(await ap.postNow('grid', '2026-12-09')).toMatchObject({ ok: false, error: 'This card is already posted.' })
     expect(w.sent).toHaveLength(1)
   })
 
@@ -278,28 +276,29 @@ describe('auto-post: the editor decides when', () => {
     const { w, ap } = desk()
     await ap.preview('grid', cookies)
     w.t += H
-    expect((await ap.postNow('grid', '2026-12-09', yes)).ok).toBe(false)
+    expect((await ap.postNow('grid', '2026-12-09')).ok).toBe(false)
     const plain = w.ready
     w.ready = (s) => ({ ...(plain(s) as object), warning: 'waiting for the notice' })
     await ap.preview('fuel', cookies)
-    expect(await ap.postNow('fuel', '2026-12-20', yes)).toMatchObject({ ok: false, error: 'waiting for the notice' })
+    expect(await ap.postNow('fuel', '2026-12-20')).toMatchObject({ ok: false, error: 'waiting for the notice' })
     w.ready = plain
     await ap.preview('grid', cookies)
-    expect((await ap.postNow('grid', '2026-12-09', async () => { w.t += H; return true })).ok).toBe(false) // answered an hour later
+    w.t += H // the question stayed open for an hour
+    expect((await ap.postNow('grid', '2026-12-09')).ok).toBe(false)
     expect(w.sent).toEqual([])
     w.answer = () => { throw new Error('timeout') }
     await ap.preview('grid', cookies)
-    expect((await ap.postNow('grid', '2026-12-09', yes)).ok).toBe(false)
+    expect((await ap.postNow('grid', '2026-12-09')).ok).toBe(false)
     expect(ap.status().grid.unsureDay).toBe('2026-12-09')
     await ap.preview('grid', cookies)
-    expect((await ap.postNow('grid', '2026-12-09', yes)).ok).toBe(false)
+    expect((await ap.postNow('grid', '2026-12-09')).ok).toBe(false)
     expect(w.sent).toHaveLength(1)
   })
 
   it('passes over a day that was posted by hand, and never posts one twice', async () => {
     const { w, ap } = desk()
     await ap.preview('grid', cookies, '2026-12-10')
-    await ap.postNow('grid', '2026-12-10', yes)
+    await ap.postNow('grid', '2026-12-10')
     expect(ap.status().grid.next).toBe('2026-12-09')
     ap.setOn('grid', true)
     for (let h = 0; h <= 30; h++) { if (ap.due()) await ap.run(cookies); w.t += H }

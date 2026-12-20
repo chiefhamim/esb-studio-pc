@@ -20,6 +20,7 @@ import { Icon } from '../ui/Icon'
 import { Dialog, MenuList, Popover, Seg } from '../ui/controls'
 import type { MenuEntry } from '../ui/controls'
 import { fmtHm, fmtTime } from '../ui/time'
+import { autoPostNeedsEditor, useAutoPost } from '../autopost/autoPost'
 
 const HOME_BG_POS_KEY = 'esb-banner-studio/home-bg-pos'
 type BgPos = { x: number; y: number; s: number }
@@ -60,6 +61,9 @@ export function HomeWorkspace() {
   const [showLoginModal, setShowLoginModal] = useState(false)
   const [toastNotice, setToastNotice] = useState<string | null>(null)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const autoPost = useAutoPost((s) => s.status)
+  const autoPostOn = !!autoPost && (autoPost.grid.on || autoPost.fuel.on)
+  const autoPostAct = !!autoPost && autoPostNeedsEditor(autoPost)
   const userBtnRef = useRef<HTMLButtonElement>(null)
   const clock = useShellStore((s) => s.clock)
 
@@ -189,6 +193,11 @@ export function HomeWorkspace() {
 
   return (
     <div className="home-shell">
+    {(autoPostOn || autoPostAct) && (
+      <button type="button" className={'home-autopost' + (autoPostAct ? ' act' : '')} data-tip="Open the daily cards in Editorial" onClick={() => { useAutoPost.setState({ openCards: true }); setWorkspace('editorial') }}>
+        <i aria-hidden /><span>{autoPostAct ? 'Auto-post needs you' : 'Auto-post is on'}</span>
+      </button>
+    )}
     <header className="topbar home-topbar">
       <div className={'home-head-actions' + (userMenuOpen ? ' open' : '')}>
         {canQuit && (

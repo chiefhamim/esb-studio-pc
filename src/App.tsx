@@ -8,6 +8,7 @@ import type { Assets } from './core/render'
 import { HomeWorkspace } from './shell/HomeWorkspace'
 import { GraphicsWorkspace } from './shell/GraphicsWorkspace'
 import { startScheduler } from './outreach/campaign'
+import { startAutoPost } from './autopost/autoPost'
 import { useShellStore, deskMotion, deskMoving } from './shell/shellStore'
 import { arriveFrames, reducedMotion } from './ui/motion'
 import { useStore } from './store'
@@ -20,6 +21,7 @@ import { installHeaderCentering } from './ui/headerCenter'
 import './styles/home.css'
 import './styles/outreach.css'
 import './styles/outreach-activity.css'
+import './styles/autopost.css'
 // the design layer loads after every other stylesheet so it is the last word on shared chrome
 import './styles/studio.css'
 import './styles/newsroom.css'
@@ -56,6 +58,8 @@ export default function App() {
     loadBaseAssets().then((b) => setBase(b))
     // a campaign scheduled on the Outreach desk starts at its time whichever desk is open
     startScheduler()
+    // the daily Facebook cards run whichever desk is open (off until switched on in Editorial → Cards)
+    startAutoPost()
     // warm the other desks while the editor is still looking at the first screen
     const warm = () => { void loadEditorial(); void loadOutreach(); void loadVideo(); void loadNews() }
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback

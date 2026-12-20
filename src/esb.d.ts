@@ -23,7 +23,53 @@ export interface EsbOpenProjectResult {
   text: string
 }
 
+export type AutoPostKind = 'grid' | 'fuel'
+/** One card's state: `wait` notes are normal (nothing to do), `act` notes need the editor. Times are epoch ms, days ISO. */
+export interface AutoPostCard {
+  on: boolean
+  everyH: number
+  last: { day: string; at: number } | null
+  dueAt: number | null
+  /** A picture of this day was sent but Facebook's answer was lost: the editor says whether it is on the Page. */
+  unsureDay: string | null
+  note: { level: 'wait' | 'act'; code: string; text: string; at: number } | null
+  working: boolean
+}
+/** Posting hours in Dhaka time, whole hours; `from` later than `to` runs past midnight. */
+export interface AutoPostHours { on: boolean; from: number; to: number }
+/** One card that went out from this computer. */
+export interface AutoPostSent { id: string; kind: AutoPostKind; day: string; at: number; postId: string | null }
+export interface AutoPostPagePhoto { id: string; at: number; image: string; link: string | null }
+export interface AutoPostStatus {
+  page: string | null
+  damaged: boolean
+  busy: boolean
+  now: number
+  today: string
+  hours: AutoPostHours
+  grid: AutoPostCard & { next: string }
+  fuel: AutoPostCard
+}
+type SiteCookies = { name: string; value: string }[]
+
 export interface EsbBridge {
+  autoPostStatus?: () => Promise<AutoPostStatus>
+  autoPostDue?: () => Promise<boolean>
+  autoPostRun?: (cookies: SiteCookies) => Promise<AutoPostStatus>
+  autoPostPreview?: (kind: AutoPostKind, cookies: SiteCookies, day?: string) => Promise<{ ok: true; name: string; day: string; bytes: Uint8Array; warning: string | null } | { ok: false; busy?: boolean; signedOut?: boolean; detail: string }>
+  /** The days a card can be made for, oldest first, as the site's own calendar offers them. */
+  autoPostDays?: (kind: AutoPostKind, cookies: SiteCookies) => Promise<{ ok: true; days: string[] } | { ok: false; signedOut?: boolean; detail: string }>
+  /** Posts the card last previewed for that day, after the editor says yes in a native window. */
+  autoPostNow?: (kind: AutoPostKind, day: string) => Promise<{ ok: boolean; cancelled?: boolean; error?: string; status: AutoPostStatus }>
+  autoPostTiming?: (t: { gridEveryH?: number; fuelEveryH?: number; hours?: AutoPostHours }) => Promise<AutoPostStatus>
+  autoPostStartFrom?: (day: string) => Promise<AutoPostStatus>
+  autoPostHistory?: () => Promise<AutoPostSent[]>
+  autoPostImage?: (id: string) => Promise<Uint8Array | null>
+  autoPostPagePhotos?: () => Promise<{ ok: true; photos: AutoPostPagePhoto[] } | { ok: false; error: string }>
+  autoPostSet?: (kind: AutoPostKind, on: boolean) => Promise<AutoPostStatus>
+  autoPostSkip?: (day: string) => Promise<AutoPostStatus>
+  autoPostResolve?: (kind: AutoPostKind, posted: boolean) => Promise<AutoPostStatus>
+  autoPostCheck?: () => Promise<AutoPostStatus>
   secretSet?: (key: string, value: string) => Promise<boolean>
   secretGet?: (key: string) => Promise<string | null>
   saveImage: (name: string, bytes: Uint8Array, dir?: string) => Promise<string | null>

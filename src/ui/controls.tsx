@@ -682,8 +682,15 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const parseIso = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 
-/** The calendar sheet on its own, so it can open from a button or straight from a double-click on the banner. */
-export function DatePopover({ value, onChange, anchor, onClose }: { value: string; onChange: (iso: string) => void; anchor: { el: HTMLElement } | { x: number; y: number }; onClose: () => void }) {
+/** The days a calendar may offer; every other day is shown greyed and cannot be picked. */
+export interface CalendarRange { has: (iso: string) => boolean; first: string; last: string }
+
+/** The calendar itself: inside a popover (DatePopover) or standing in a panel. `foot` replaces the Yesterday / Today /
+    Tomorrow row; `mark` puts a class on a day (e.g. `posted`). */
+export function Calendar({ value, onChange, onDone, only, mark, foot, autoFocus = false }: {
+  value: string; onChange: (iso: string) => void; onDone?: () => void; only?: CalendarRange; mark?: (iso: string) => string | undefined
+  foot?: (view: { y: number; m: number }) => ReactNode; autoFocus?: boolean
+}) {
   const sel = parseIso(value)
   const [view, setView] = useState({ y: sel.getFullYear(), m: sel.getMonth() })
   const todayIso = iso(new Date())
@@ -691,39 +698,52 @@ export function DatePopover({ value, onChange, anchor, onClose }: { value: strin
   const start = new Date(view.y, view.m, 1 - first.getDay())
   const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
   const shiftMonth = (n: number) => setView((v) => { const d = new Date(v.y, v.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
-  const pick = (d: Date) => { onChange(iso(d)); onClose() }
-  const nudge = (n: number) => { const d = parseIso(value); d.setDate(d.getDate() + n); onChange(iso(d)); setView({ y: d.getFullYear(), m: d.getMonth() }) }
-  const years = Array.from({ length: 11 }, (_, i) => view.y - 5 + i)
+  // a day picked elsewhere turns the page to its month
+  useEffect(() => { const d = parseIso(value); setView({ y: d.getFullYear(), m: d.getMonth() }) }, [value])
+  const pick = (d: Date) => { onChange(iso(d)); onDone?.() }
+  const nudge = (n: number) => {
+    const d = parseIso(value)
+    do d.setDate(d.getDate() + n); while (only && !only.has(iso(d)) && iso(d) >= only.first && iso(d) <= only.last)
+    if (!only || only.has(iso(d))) onChange(iso(d))
+  }
+  const y0 = only ? Number(only.first.slice(0, 4)) : view.y - 5, y1 = only ? Number(only.last.slice(0, 4)) : view.y + 5
+  const years = Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i)
+  const month = `${view.y}-${String(view.m + 1).padStart(2, '0')}`
   return (
-    <Popover anchor={anchor} onClose={onClose} className="calpop" minWidth={290}>
-      <div className="cal" tabIndex={-1} ref={(el) => el?.focus()}
+      <div className="cal" tabIndex={-1} ref={autoFocus ? (el) => el?.focus() : undefined}
         onKeyDown={(e) => {
           const k: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
-          if (k[e.key]) { e.preventDefault(); nudge(k[e.key]) } else if (e.key === 'Enter') { e.preventDefault(); onClose() }
+          if (k[e.key]) { e.preventDefault(); nudge(k[e.key]) } else if (e.key === 'Enter' && onDone) { e.preventDefault(); onDone() }
         }}>
         <div className="cal-head">
-          <button type="button" className="ibtn" onClick={() => shiftMonth(-1)} aria-label="Previous month"><Icon name="chevRight" size={15} className="flip" /></button>
+          <button type="button" className="ibtn" disabled={!!only && month <= only.first.slice(0, 7)} onClick={() => shiftMonth(-1)} aria-label="Previous month"><Icon name="chevRight" size={15} className="flip" /></button>
           <Select value={view.m} options={MONTHS.map((m, i) => ({ value: i, label: m }))} onChange={(m) => setView((v) => ({ ...v, m }))} className="compact plain" />
           <Select value={view.y} options={years.map((y) => ({ value: y, label: String(y) }))} onChange={(y) => setView((v) => ({ ...v, y }))} className="compact plain" />
-          <button type="button" className="ibtn" onClick={() => shiftMonth(1)} aria-label="Next month"><Icon name="chevRight" size={15} /></button>
+          <button type="button" className="ibtn" disabled={!!only && month >= only.last.slice(0, 7)} onClick={() => shiftMonth(1)} aria-label="Next month"><Icon name="chevRight" size={15} /></button>
         </div>
         <div className="cal-grid cal-dow">{['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => <span key={d}>{d}</span>)}</div>
         <div className="cal-grid">
           {days.map((d) => {
             const id = iso(d)
             return (
-              <button key={id} type="button" className={'cal-day' + (d.getMonth() !== view.m ? ' out' : '') + (id === value ? ' sel' : '') + (id === todayIso ? ' today' : '') + (d.getDay() === 5 ? ' fri' : '')} onClick={() => pick(d)}>{d.getDate()}</button>
+              <button key={id} type="button" className={'cal-day' + (d.getMonth() !== view.m ? ' out' : '') + (id === value ? ' sel' : '') + (id === todayIso ? ' today' : '') + (d.getDay() === 5 ? ' fri' : '') + (mark?.(id) ? ' ' + mark(id) : '')} disabled={!!only && !only.has(id)} aria-label={only ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : undefined} aria-pressed={only ? id === value : undefined} onClick={() => pick(d)}>{d.getDate()}</button>
             )
           })}
         </div>
         <div className="cal-foot">
-          <button type="button" className="chip" onClick={() => pick(new Date(Date.now() - 864e5))}>Yesterday</button>
-          <button type="button" className="chip" onClick={() => pick(new Date())}>Today</button>
-          <button type="button" className="chip" onClick={() => pick(new Date(Date.now() + 864e5))}>Tomorrow</button>
+          {foot ? foot(view) : <>
+            <button type="button" className="chip" onClick={() => pick(new Date(Date.now() - 864e5))}>Yesterday</button>
+            <button type="button" className="chip" onClick={() => pick(new Date())}>Today</button>
+            <button type="button" className="chip" onClick={() => pick(new Date(Date.now() + 864e5))}>Tomorrow</button>
+          </>}
         </div>
       </div>
-    </Popover>
   )
+}
+
+/** The calendar sheet on its own, so it can open from a button or straight from a double-click on the banner. */
+export function DatePopover({ value, onChange, anchor, onClose }: { value: string; onChange: (iso: string) => void; anchor: { el: HTMLElement } | { x: number; y: number }; onClose: () => void }) {
+  return <Popover anchor={anchor} onClose={onClose} className="calpop" minWidth={290}><Calendar value={value} onChange={onChange} onDone={onClose} autoFocus /></Popover>
 }
 
 export function DatePicker({ value, onChange }: { value: string; onChange: (iso: string) => void }) {

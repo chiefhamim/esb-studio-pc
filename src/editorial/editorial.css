@@ -1015,6 +1015,8 @@
 .dialog.signin:has(.acct) { width: min(880px, 96vw); }
 .acct { gap: 14px; padding: 20px 22px 16px; }
 .acct-sec[aria-label="Connections"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+/* signed out, the sheet is narrow and holds one card (Mail sender): half a column cut its text and pushed the button out of the card */
+.acct-sec.signin-mail[aria-label="Connections"] { grid-template-columns: minmax(0, 1fr); }
 .acct-sec[aria-label="Connections"] > h3 { grid-column: 1 / -1; }
 .acct-sec[aria-label="Connections"] > .acct-card { height: 100%; box-sizing: border-box; }
 .acct .conn-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }

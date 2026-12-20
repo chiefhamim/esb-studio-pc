@@ -182,6 +182,8 @@ function createWindow() {
       }
     }
   })
+  // Auto-post may have the site open in a hidden window; left behind, it would keep the app running with nothing on screen
+  win.on('closed', () => siteCardInstance?.close())
 }
 
 // ---------------------------------------------------------------- esbpowerline.com as the signed-in editor
@@ -194,7 +196,7 @@ const SITE_PARTITION = 'persist:esb-site'
 const { SITE_COOKIE_NAME, SITE_COOKIE_VALUE } = siteUpload
 let siteWin = null
 
-async function writeSiteSession(cookies) {
+async function writeSiteSession(cookies, origin = SITE_ORIGIN) {
   const { session } = require('electron')
   const ses = session.fromPartition(SITE_PARTITION)
   if (!Array.isArray(cookies) || cookies.length < 1 || cookies.length > 6) throw new Error('bad session')
@@ -203,9 +205,9 @@ async function writeSiteSession(cookies) {
   }
   // drop any older session (whole or chunked) before writing this one
   const base = cookies[0].name.replace(/\.\d$/, '')
-  for (const n of [base, ...[0, 1, 2, 3, 4, 5].map((i) => `${base}.${i}`)]) await ses.cookies.remove(SITE_ORIGIN, n).catch(() => {})
+  for (const n of [base, ...[0, 1, 2, 3, 4, 5].map((i) => `${base}.${i}`)]) await ses.cookies.remove(origin, n).catch(() => {})
   const expirationDate = Math.floor(Date.now() / 1000) + 400 * 24 * 60 * 60
-  for (const c of cookies) await ses.cookies.set({ url: SITE_ORIGIN, name: c.name, value: c.value, path: '/', secure: true, sameSite: 'lax', expirationDate })
+  for (const c of cookies) await ses.cookies.set({ url: origin, name: c.name, value: c.value, path: '/', secure: origin.startsWith('https:'), sameSite: 'lax', expirationDate })
   return ses
 }
 
@@ -255,6 +257,93 @@ ipcMain.handle('esb:grid-day', (_e, cookies, iso, opts) => gridData().fetchDay(c
 ipcMain.handle('esb:grid-latest', (_e, cookies) => gridData().latest(cookies))
 ipcMain.handle('esb:grid-cached', (_e, iso) => gridData().cached(iso))
 ipcMain.handle('esb:grid-cached-dates', () => gridData().cachedDates())
+
+// Auto-post (electron/auto-post.cjs): the Grid Comparison and Fuel prices cards go to the Facebook Page while the app is
+// open. The window says when the editor's sign-in is fresh (`esb:autopost-run`); what is due, the record of what went
+// out and the Page token all stay here. In an unpackaged build the e2e points the site at a loopback server, and then
+// Facebook must be a loopback server too: a test run can never reach the real Page.
+let autoPostInstance = null
+let siteCardInstance = null
+const autoPost = () => {
+  if (autoPostInstance) return autoPostInstance
+  const { createSiteCard, postPhoto, pagePhotos } = require('./site-card.cjs')
+  const { PRODUCTION, isLoopbackBase } = require('./video-publish/endpoints.cjs')
+  const origin = require('./grid-data.cjs').resolveOrigin(process.env.ESB_GRID_TEST_ORIGIN, app.isPackaged)
+  const fake = !app.isPackaged && isLoopbackBase(process.env.ESB_AUTOPOST_FAKE_BASE) ? process.env.ESB_AUTOPOST_FAKE_BASE.replace(/\/$/, '') : null
+  const graph = fake ?? (origin === SITE_ORIGIN ? PRODUCTION.facebook.graph : null)
+  const facebook = () => {
+    try {
+      const v = JSON.parse(getSecretStore().get('facebook') || 'null')
+      return v && /^\d{5,}$/.test(v.pageId) && v.token ? v : null
+    } catch { return null }
+  }
+  siteCardInstance = createSiteCard({ BrowserWindow, fs, path, os: require('node:os'), partition: SITE_PARTITION, origin, writeSession: (c) => writeSiteSession(c, origin), userAgent: `ESB-AI-Studio/${app.getVersion()} (desktop; +https://esbpowerline.com)` })
+  autoPostInstance = require('./auto-post.cjs').createAutoPost({
+    file: path.join(app.getPath('userData'), 'auto-post.json'),
+    capture: siteCardInstance.capture,
+    page: () => { const f = facebook(); return f && { name: f.pageName || f.pageId } },
+    post: async ({ name, bytes }) => {
+      const f = facebook()
+      if (!f) return { ok: false, sent: 'no', error: 'No Facebook Page is connected.' }
+      if (!graph) return { ok: false, sent: 'no', error: 'A test run does not post to Facebook.' }
+      return postPhoto({ graph, pageId: f.pageId, token: f.token, name, bytes })
+    },
+    keepImage: (id, bytes) => {
+      const dir = autoPostImages()
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, id + '.jpg'), nativeImage.createFromBuffer(bytes).resize({ width: 1080, quality: 'best' }).toJPEG(90))
+      // about a year of both cards; the record itself is kept longer than the pictures
+      const kept = fs.readdirSync(dir).filter((f) => /^(grid|fuel)-.+\.jpg$/.test(f)).map((f) => ({ f, at: Number(f.match(/-(\d+)\.jpg$/)?.[1] ?? 0) })).sort((a, b) => b.at - a.at)
+      for (const old of kept.slice(750)) fs.rmSync(path.join(dir, old.f), { force: true })
+    },
+    notify: (text) => {
+      const { Notification } = require('electron')
+      if (!Notification.isSupported()) return
+      const n = new Notification({ title: 'ESB AI Studio', body: text, icon: path.join(__dirname, '..', 'build', 'icon.png') })
+      n.on('click', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
+      n.show()
+    },
+    log: logMainError,
+  })
+  autoPostPagePhotos = async () => {
+    const f = facebook()
+    if (!f) return { ok: false, error: 'No Facebook Page is connected.' }
+    return graph ? pagePhotos({ graph, pageId: f.pageId, token: f.token }) : { ok: false, error: 'A test run does not read Facebook.' }
+  }
+  return autoPostInstance
+}
+let autoPostPagePhotos = null
+const autoPostImages = () => path.join(app.getPath('userData'), 'auto-post-cards')
+const CARD_NAME = { grid: 'Grid Comparison', fuel: 'Fuel prices' }
+/** "Post now" is answered in a native window: the page can ask for it, but cannot press it. */
+async function approveCard({ kind, day, page }) {
+  const { dayLabel } = require('./site-card.cjs')
+  const r = await dialog.showMessageBox(win, {
+    type: 'question', title: 'Post to Facebook', buttons: ['Cancel', 'Post now'], defaultId: 0, cancelId: 0, noLink: true,
+    message: `Post the ${CARD_NAME[kind]} card for ${dayLabel(day)} to ${page}?`,
+    detail: 'It goes out as a picture with no caption, right away, and everyone who follows the Page can see it.',
+  })
+  return r.response === 1
+}
+ipcMain.handle('esb:autopost-status', () => autoPost().status())
+ipcMain.handle('esb:autopost-due', () => autoPost().due())
+ipcMain.handle('esb:autopost-run', (_e, cookies) => autoPost().run(cookies))
+ipcMain.handle('esb:autopost-preview', (_e, kind, cookies, day) => autoPost().preview(kind, cookies, day))
+ipcMain.handle('esb:autopost-days', (_e, kind, cookies) => { autoPost(); return siteCardInstance.days({ kind, cookies }) })
+ipcMain.handle('esb:autopost-now', (_e, kind, day) => autoPost().postNow(kind, day, approveCard))
+ipcMain.handle('esb:autopost-timing', (_e, t) => autoPost().setTiming(t))
+ipcMain.handle('esb:autopost-start-from', (_e, day) => autoPost().startFrom(day))
+ipcMain.handle('esb:autopost-history', () => autoPost().history())
+ipcMain.handle('esb:autopost-image', (_e, id) => {
+  // the id must be one from the record; it is never used as a path the window made up
+  if (!autoPost().history().some((h) => h.id === id)) return null
+  try { return fs.readFileSync(path.join(autoPostImages(), id + '.jpg')) } catch { return null }
+})
+ipcMain.handle('esb:autopost-page-photos', () => { autoPost(); return autoPostPagePhotos() })
+ipcMain.handle('esb:autopost-set', (_e, kind, on) => autoPost().setOn(kind, on))
+ipcMain.handle('esb:autopost-skip', (_e, day) => autoPost().skip(day))
+ipcMain.handle('esb:autopost-resolve', (_e, kind, posted) => autoPost().resolve(kind, posted))
+ipcMain.handle('esb:autopost-check', () => autoPost().checkNow())
 
 // Home → Quit: close every window and end the app (refused if sending is active, unless forced).
 ipcMain.handle('esb:quit', (_e, force) => {

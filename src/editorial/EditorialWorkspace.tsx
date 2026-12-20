@@ -65,6 +65,8 @@ import type { PublishOutcome } from './PublishDialog'
 import { FacebookDialog } from './FacebookDialog'
 import { EngineStatus } from './EngineStatus'
 import { InsightsDesk } from './InsightsDesk'
+import { CardsDesk } from '../autopost/CardsDesk'
+import { useAutoPost } from '../autopost/autoPost'
 import { publishRecordFor, recordPublish } from './insights'
 import { ProviderMark } from './ProviderMark'
 import { commentOnPost, getFacebook, postBannerToFacebook, useFacebookPrefs } from './facebook'
@@ -1277,7 +1279,10 @@ export function EditorialWorkspace() {
     help.menu,
   ]
 
-  const [deskView, setDeskView] = useState<'desk' | 'insights'>('desk')
+  const [deskView, setDeskView] = useState<'desk' | 'cards' | 'insights'>('desk')
+  // Home's Auto-post pill leads here
+  const openCards = useAutoPost((s) => s.openCards)
+  useEffect(() => { if (openCards) { setDeskView('cards'); useAutoPost.setState({ openCards: false }) } }, [openCards])
   return (
     <div ref={wsRef} className={'editorial-workspace' + (hasStory && sourceOpen ? ' source-open' : '')} style={{ ['--cat' as string]: catData.accent, ['--cat-ink' as string]: catData.chipText } as CSSProperties}>
       {/* Header: the same bar Graphics uses — brand, menus, a centred tool group, quiet icon pills, one primary action. */}
@@ -1291,7 +1296,7 @@ export function EditorialWorkspace() {
           </button>
         )}
         <div className="spacer" />
-        <Seg<'desk' | 'insights'> value={deskView} onChange={setDeskView} className="ed-desk-seg" options={[{ value: 'desk', label: 'Desk', icon: 'edit', tip: 'Story desk — source, story and publishing' }, { value: 'insights', label: 'Insights', icon: 'chart', tip: 'Insights — how published stories did on Facebook, and what AI cost' }]} />
+        <Seg<'desk' | 'cards' | 'insights'> value={deskView} onChange={setDeskView} className="ed-desk-seg" options={[{ value: 'desk', label: 'Desk', icon: 'edit', tip: 'Story desk — source, story and publishing' }, { value: 'cards', label: 'Cards', icon: 'image', tip: 'Cards — the daily Grid Comparison and Fuel prices cards for Facebook' }, { value: 'insights', label: 'Insights', icon: 'chart', tip: 'Insights — how published stories did on Facebook, and what AI cost' }]} />
         <div className="spacer" />
         <div className="fmtgroup ed-head-group">
           <IconButton icon={syncing ? 'refresh' : 'cloudDown'} tip={syncing ? 'Syncing' : 'Sync published stories from esbpowerline.com'} onClick={handleSyncFeed} disabled={syncing} className={syncing ? 'spin' : ''} />
@@ -1321,7 +1326,7 @@ export function EditorialWorkspace() {
         </button>
       </header>
 
-      {deskView === 'insights' ? <InsightsDesk fb={fbCfg} ai={ai} onConnectFb={() => setShowFbDialog(true)} /> : !hasStory ? (
+      {deskView === 'insights' ? <InsightsDesk fb={fbCfg} ai={ai} onConnectFb={() => setShowFbDialog(true)} /> : deskView === 'cards' ? <CardsDesk signedIn={!!staffSession} onSignIn={() => setShowLoginModal(true)} onConnectFb={() => setShowFbDialog(true)} /> : !hasStory ? (
         <div className={'ed-launcher-wrap' + (storyCount > 0 ? ' has-queue' : '')}>
           <div className="ed-launcher-card ed-launcher-main">
             <div className="ed-launcher-hero">
@@ -1739,9 +1744,9 @@ export function EditorialWorkspace() {
         <div className="sep" />
         <EngineStatus ai={ai} offline={translationProvider === 'offline'} onAddKey={() => setShowApiKeyModal(true)} />
         <div className="spacer" />
-        <span>
+        {deskView !== 'cards' && <span>
           {wordCount} words · ~{readTimeMin} min read
-        </span>
+        </span>}
       </footer>
 
       {deskDrag && createPortal(
